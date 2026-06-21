@@ -1,5 +1,6 @@
 import os
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
 import yt_dlp
@@ -64,6 +65,27 @@ def download(urls, quality, output_dir, progress_hook):
     opts = build_ydl_opts(quality, output_dir, progress_hook)
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download(urls)
+
+
+def _download_one(url, quality, output_dir, progress_hook):
+    opts = build_ydl_opts(quality, output_dir, progress_hook)
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.download([url])
+
+
+def download_parallel(urls, quality, output_dir, max_workers, progress_hook):
+    if not urls:
+        raise ValueError("没有要下载的条目")
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = [
+            executor.submit(_download_one, url, quality, output_dir, progress_hook)
+            for url in urls
+        ]
+        for future in futures:
+            try:
+                future.result()
+            except Exception:
+                pass
 
 
 def _entry_url(entry):

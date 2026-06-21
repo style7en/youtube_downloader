@@ -7,6 +7,7 @@ from downloader import (
     download,
     format_duration,
     parse_url,
+    download_parallel,
 )
 from unittest.mock import patch, MagicMock
 import pytest
@@ -121,3 +122,29 @@ def test_download_calls_ydl_with_list(mock_ydl):
     urls = ["https://youtu.be/v1", "https://youtu.be/v2"]
     download(urls, "最佳", "/tmp", None)
     instance.download.assert_called_once_with(urls)
+
+
+def test_download_parallel_empty_list_raises():
+    with pytest.raises(ValueError):
+        download_parallel([], "最佳", "/tmp", 3, None)
+
+
+@patch("downloader.yt_dlp.YoutubeDL")
+def test_download_parallel_downloads_each_url(mock_ydl):
+    instance = MagicMock()
+    mock_ydl.return_value.__enter__.return_value = instance
+    urls = ["https://youtu.be/v1", "https://youtu.be/v2", "https://youtu.be/v3"]
+    download_parallel(urls, "最佳", "/tmp", 2, None)
+    assert instance.download.call_count == 3
+    called_urls = [call.args[0] for call in instance.download.call_args_list]
+    assert sorted(called_urls) == [["https://youtu.be/v1"], ["https://youtu.be/v2"], ["https://youtu.be/v3"]]
+
+
+@patch("downloader.ThreadPoolExecutor")
+@patch("downloader.yt_dlp.YoutubeDL")
+def test_download_parallel_uses_max_workers(mock_ydl, mock_pool):
+    instance = MagicMock()
+    mock_ydl.return_value.__enter__.return_value = instance
+    mock_pool.return_value.__enter__.return_value = MagicMock()
+    download_parallel(["https://youtu.be/v1"], "最佳", "/tmp", 4, None)
+    mock_pool.assert_called_once_with(max_workers=4)
