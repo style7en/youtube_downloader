@@ -20,6 +20,7 @@ class App(ctk.CTk):
         cfg = config.load_config()
         self.output_dir = cfg["output_dir"]
         self._last_url = cfg["last_url"]
+        self.cookies_var = ctk.StringVar(value=cfg["cookies"] or "None")
 
         self.item_rows = []
         self.pause_event = threading.Event()
@@ -69,6 +70,10 @@ class App(ctk.CTk):
         self.workers_menu = ctk.CTkOptionMenu(opt_row, values=["1", "2", "3", "4", "5"])
         self.workers_menu.set("3")
         self.workers_menu.pack(side="left")
+        ctk.CTkLabel(opt_row, text="Cookies").pack(side="left", padx=(16, 8))
+        self.cookies_menu = ctk.CTkOptionMenu(opt_row, variable=self.cookies_var,
+                                               values=["None", "chrome", "edge", "firefox", "brave"])
+        self.cookies_menu.pack(side="left")
         row += 1
 
         folder_row = ctk.CTkFrame(self)
@@ -88,9 +93,11 @@ class App(ctk.CTk):
         self.grid_rowconfigure(row, weight=1)
 
     def _save_config(self):
+        cookies_val = self.cookies_var.get()
         config.save_config({
             "last_url": self.url_entry.get().strip(),
             "output_dir": self.output_dir,
+            "cookies": None if cookies_val == "None" else cookies_val,
         })
 
     def _choose_folder(self):
@@ -143,11 +150,12 @@ class App(ctk.CTk):
         self.action_btn.configure(state="disabled")
         self._clear_items()
         self._log("正在解析...")
-        threading.Thread(target=self._run_parse, args=(url,), daemon=True).start()
+        cookies = None if self.cookies_var.get() == "None" else self.cookies_var.get()
+        threading.Thread(target=self._run_parse, args=(url, cookies), daemon=True).start()
 
-    def _run_parse(self, url):
+    def _run_parse(self, url, cookies):
         try:
-            items = downloader.parse_url(url)
+            items = downloader.parse_url(url, cookies=cookies)
             self.after(0, lambda: self._populate_items(items))
             self.after(0, lambda: self._log(f"解析完成，共 {len(items)} 个条目"))
             self.after(0, self._save_config)
@@ -215,9 +223,10 @@ class App(ctk.CTk):
         self._set_action_state("running")
         self._log("开始下载...")
         max_workers = int(self.workers_menu.get())
-        threading.Thread(target=self._run_download, args=(urls, max_workers), daemon=True).start()
+        cookies = None if self.cookies_var.get() == "None" else self.cookies_var.get()
+        threading.Thread(target=self._run_download, args=(urls, max_workers, cookies), daemon=True).start()
 
-    def _run_download(self, urls, max_workers):
+    def _run_download(self, urls, max_workers, cookies):
         try:
             downloader.download_parallel(
                 urls,
@@ -226,6 +235,7 @@ class App(ctk.CTk):
                 max_workers,
                 self._progress_hook,
                 pause_event=self.pause_event,
+                cookies=cookies,
             )
             self.after(0, lambda: self._log("全部下载完成"))
         except Exception as e:

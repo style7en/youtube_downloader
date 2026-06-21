@@ -94,6 +94,16 @@ def test_parse_url_invalid_raises():
         parse_url("not a url")
 
 
+@patch("downloader.yt_dlp.YoutubeDL")
+def test_parse_url_with_cookies(mock_ydl):
+    instance = MagicMock()
+    mock_ydl.return_value.__enter__.return_value = instance
+    instance.extract_info.return_value = {"title": "test", "duration": 10, "webpage_url": "https://youtu.be/x"}
+    parse_url("https://youtu.be/x", cookies="firefox")
+    opts = mock_ydl.call_args[0][0]
+    assert opts["cookiesfrombrowser"] == ("firefox",)
+
+
 def test_build_ydl_opts_video():
     opts = build_ydl_opts("最佳", "/tmp/out", progress_hook=None)
     assert opts["format"] == "bestvideo+bestaudio/best"
@@ -109,6 +119,16 @@ def test_build_ydl_opts_overwrites_false():
 def test_build_ydl_opts_audio_has_postprocessor():
     opts = build_ydl_opts("仅音频 (MP3)", "/tmp/out", progress_hook=None)
     assert any(pp.get("key") == "FFmpegExtractAudio" for pp in opts.get("postprocessors", []))
+
+
+def test_build_ydl_opts_with_cookies():
+    opts = build_ydl_opts("最佳", "/tmp/out", progress_hook=None, cookies="chrome")
+    assert opts["cookiesfrombrowser"] == ("chrome",)
+
+
+def test_build_ydl_opts_without_cookies():
+    opts = build_ydl_opts("最佳", "/tmp/out", progress_hook=None)
+    assert "cookiesfrombrowser" not in opts
 
 
 def test_download_empty_list_raises():

@@ -8,6 +8,7 @@ def _defaults():
     return {
         "last_url": "",
         "output_dir": os.path.join(os.path.expanduser("~"), "Downloads"),
+        "cookies": None,
     }
 
 

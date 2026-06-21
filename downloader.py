@@ -41,7 +41,7 @@ def format_duration(seconds):
     return f"{m:02d}:{s:02d}"
 
 
-def build_ydl_opts(quality, output_dir, progress_hook):
+def build_ydl_opts(quality, output_dir, progress_hook, cookies=None):
     opts = {
         "format": build_format(quality),
         "outtmpl": os.path.join(output_dir, "%(title)s.%(ext)s"),
@@ -49,6 +49,8 @@ def build_ydl_opts(quality, output_dir, progress_hook):
         "ignoreerrors": True,
         "overwrites": False,
     }
+    if cookies is not None:
+        opts["cookiesfrombrowser"] = (cookies,)
     if progress_hook is not None:
         opts["progress_hooks"] = [progress_hook]
     if quality == "仅音频 (MP3)":
@@ -60,21 +62,21 @@ def build_ydl_opts(quality, output_dir, progress_hook):
     return opts
 
 
-def download(urls, quality, output_dir, progress_hook):
+def download(urls, quality, output_dir, progress_hook, cookies=None):
     if not urls:
         raise ValueError("没有要下载的条目")
-    opts = build_ydl_opts(quality, output_dir, progress_hook)
+    opts = build_ydl_opts(quality, output_dir, progress_hook, cookies=cookies)
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download(urls)
 
 
-def _download_one(url, quality, output_dir, progress_hook):
-    opts = build_ydl_opts(quality, output_dir, progress_hook)
+def _download_one(url, quality, output_dir, progress_hook, cookies):
+    opts = build_ydl_opts(quality, output_dir, progress_hook, cookies=cookies)
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
 
 
-def download_parallel(urls, quality, output_dir, max_workers, progress_hook, pause_event=None):
+def download_parallel(urls, quality, output_dir, max_workers, progress_hook, pause_event=None, cookies=None):
     if not urls:
         raise ValueError("没有要下载的条目")
 
@@ -91,7 +93,7 @@ def download_parallel(urls, quality, output_dir, max_workers, progress_hook, pau
             except queue.Empty:
                 return
             try:
-                _download_one(url, quality, output_dir, progress_hook)
+                _download_one(url, quality, output_dir, progress_hook, cookies)
             except Exception:
                 pass
             finally:
@@ -108,10 +110,12 @@ def _entry_url(entry):
     return entry.get("webpage_url") or entry.get("url") or entry.get("id")
 
 
-def parse_url(url):
+def parse_url(url, cookies=None):
     if not is_valid_url(url):
         raise ValueError("无效的 URL")
     opts = {"quiet": True, "extract_flat": "in_playlist", "skip_download": True}
+    if cookies is not None:
+        opts["cookiesfrombrowser"] = (cookies,)
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
     entries = info.get("entries")
