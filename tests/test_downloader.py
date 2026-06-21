@@ -104,14 +104,15 @@ def test_build_ydl_opts_audio_has_postprocessor():
     assert any(pp.get("key") == "FFmpegExtractAudio" for pp in opts.get("postprocessors", []))
 
 
-def test_download_invalid_url_raises():
+def test_download_empty_list_raises():
     with pytest.raises(ValueError):
-        download("bad url", "最佳", "/tmp", False, None)
+        download([], "最佳", "/tmp", None)
 
 
 @patch("downloader.yt_dlp.YoutubeDL")
-def test_download_calls_ydl(mock_ydl):
+def test_download_calls_ydl_with_list(mock_ydl):
     instance = MagicMock()
     mock_ydl.return_value.__enter__.return_value = instance
-    download("https://youtu.be/abc", "最佳", "/tmp", False, None)
-    instance.download.assert_called_once()
+    urls = ["https://youtu.be/v1", "https://youtu.be/v2"]
+    download(urls, "最佳", "/tmp", None)
+    instance.download.assert_called_once_with(urls)

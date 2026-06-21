@@ -57,12 +57,12 @@ def build_ydl_opts(quality, output_dir, progress_hook):
     return opts
 
 
-def download(url, quality, output_dir, playlist, progress_hook):
-    if not is_valid_url(url):
-        raise ValueError("无效的 URL")
-    opts = build_ydl_opts(quality, output_dir, playlist, progress_hook)
+def download(urls, quality, output_dir, progress_hook):
+    if not urls:
+        raise ValueError("没有要下载的条目")
+    opts = build_ydl_opts(quality, output_dir, progress_hook)
     with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.download([url])
+        ydl.download(urls)
 
 
 def _entry_url(entry):
