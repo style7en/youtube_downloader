@@ -39,11 +39,11 @@ def format_duration(seconds):
     return f"{m:02d}:{s:02d}"
 
 
-def build_ydl_opts(quality, output_dir, playlist, progress_hook):
+def build_ydl_opts(quality, output_dir, progress_hook):
     opts = {
         "format": build_format(quality),
         "outtmpl": os.path.join(output_dir, "%(title)s.%(ext)s"),
-        "noplaylist": not playlist,
+        "noplaylist": True,
         "ignoreerrors": True,
     }
     if progress_hook is not None:

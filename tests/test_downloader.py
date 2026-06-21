@@ -93,19 +93,14 @@ def test_parse_url_invalid_raises():
 
 
 def test_build_ydl_opts_video():
-    opts = build_ydl_opts("最佳", "/tmp/out", playlist=False, progress_hook=None)
+    opts = build_ydl_opts("最佳", "/tmp/out", progress_hook=None)
     assert opts["format"] == "bestvideo+bestaudio/best"
     assert opts["noplaylist"] is True
     assert "/tmp/out" in opts["outtmpl"]
 
 
-def test_build_ydl_opts_playlist():
-    opts = build_ydl_opts("720p", "/tmp/out", playlist=True, progress_hook=None)
-    assert opts["noplaylist"] is False
-
-
 def test_build_ydl_opts_audio_has_postprocessor():
-    opts = build_ydl_opts("仅音频 (MP3)", "/tmp/out", playlist=False, progress_hook=None)
+    opts = build_ydl_opts("仅音频 (MP3)", "/tmp/out", progress_hook=None)
     assert any(pp.get("key") == "FFmpegExtractAudio" for pp in opts.get("postprocessors", []))
 
 
