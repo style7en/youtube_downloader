@@ -3,6 +3,7 @@ import threading
 import customtkinter as ctk
 from tkinter import filedialog
 
+import config
 import downloader
 
 ctk.set_appearance_mode("system")
@@ -13,15 +14,24 @@ class App(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("YouTube 下载器")
-        self.geometry("680x680")
-        self.minsize(560, 600)
-        self.output_dir = os.path.join(os.path.expanduser("~"), "Downloads")
-        self.item_checks = []
-        self.progress_rows = {}
+        self.geometry("680x620")
+        self.minsize(560, 540)
+
+        cfg = config.load_config()
+        self.output_dir = cfg["output_dir"]
+        self._last_url = cfg["last_url"]
+
+        self.item_rows = []
+        self.pause_event = threading.Event()
+        self.pause_event.set()
+        self.download_state = "idle"
+
         self.grid_columnconfigure(0, weight=1)
         self._build_ui()
         if not downloader.has_ffmpeg():
             self._log("⚠ 未检测到 ffmpeg：MP3 转换和高质量合并将不可用。")
+        if self._last_url:
+            self.url_entry.insert(0, self._last_url)
 
     def _build_ui(self):
         pad = {"padx": 12, "pady": 4}
@@ -45,8 +55,9 @@ class App(ctk.CTk):
         ctk.CTkButton(sel_row, text="全不选", width=80, command=self._select_none).pack(side="left")
         row += 1
 
-        self.items_frame = ctk.CTkScrollableFrame(self, height=200, label_text="条目列表")
+        self.items_frame = ctk.CTkScrollableFrame(self, height=260, label_text="条目列表")
         self.items_frame.grid(row=row, column=0, sticky="ew", **pad)
+        self.items_frame.grid_columnconfigure(0, weight=1)
         row += 1
 
         opt_row = ctk.CTkFrame(self)
@@ -68,120 +79,141 @@ class App(ctk.CTk):
         ctk.CTkButton(folder_row, text="选择文件夹", width=100, command=self._choose_folder).grid(row=0, column=1)
         row += 1
 
-        self.download_btn = ctk.CTkButton(self, text="下载选中项", command=self._start_download, state="disabled")
-        self.download_btn.grid(row=row, column=0, **pad)
+        self.action_btn = ctk.CTkButton(self, text="开始下载", command=self._on_action_click, state="disabled")
+        self.action_btn.grid(row=row, column=0, **pad)
         row += 1
 
-        self.progress_frame = ctk.CTkScrollableFrame(self, height=120, label_text="下载进度")
-        self.progress_frame.grid(row=row, column=0, sticky="ew", **pad)
-        self.progress_frame.grid_columnconfigure(0, weight=1)
-        row += 1
-
-        self.status = ctk.CTkLabel(self, text="就绪", anchor="w")
-        self.status.grid(row=row, column=0, sticky="ew", **pad)
-        row += 1
-
-        self.logbox = ctk.CTkTextbox(self, height=100)
+        self.logbox = ctk.CTkTextbox(self, height=120)
         self.logbox.grid(row=row, column=0, sticky="ew", **pad)
+        self.grid_rowconfigure(row, weight=1)
+
+    def _save_config(self):
+        config.save_config({
+            "last_url": self.url_entry.get().strip(),
+            "output_dir": self.output_dir,
+        })
 
     def _choose_folder(self):
         folder = filedialog.askdirectory(initialdir=self.output_dir)
         if folder:
             self.output_dir = folder
             self.folder_label.configure(text=folder)
+            self._save_config()
 
     def _log(self, msg):
         self.logbox.insert("end", msg + "\n")
         self.logbox.see("end")
 
-    def _set_status(self, msg):
-        self.status.configure(text=msg)
-
     def _clear_items(self):
         for child in self.items_frame.winfo_children():
             child.destroy()
-        self.item_checks = []
+        self.item_rows = []
 
     def _populate_items(self, items):
         self._clear_items()
         for item in items:
+            row_frame = ctk.CTkFrame(self.items_frame, fg_color="transparent")
+            row_frame.pack(fill="x", pady=2)
+            row_frame.grid_columnconfigure(0, weight=1)
             var = ctk.BooleanVar(value=True)
             text = f"{item['title']} ({downloader.format_duration(item['duration'])})"
-            cb = ctk.CTkCheckBox(self.items_frame, text=text, variable=var)
-            cb.pack(anchor="w", pady=2)
-            self.item_checks.append((var, item))
+            cb = ctk.CTkCheckBox(row_frame, text=text, variable=var)
+            cb.grid(row=0, column=0, sticky="w")
+            bar = ctk.CTkProgressBar(row_frame, height=6)
+            bar.set(0)
+            bar.grid(row=1, column=0, sticky="ew", padx=(28, 0), pady=(2, 0))
+            self.item_rows.append({"var": var, "bar": bar, "item": item})
         if items:
-            self.download_btn.configure(state="normal")
+            self.action_btn.configure(state="normal")
 
     def _select_all(self):
-        for var, _ in self.item_checks:
-            var.set(True)
+        for r in self.item_rows:
+            r["var"].set(True)
 
     def _select_none(self):
-        for var, _ in self.item_checks:
-            var.set(False)
+        for r in self.item_rows:
+            r["var"].set(False)
 
     def _start_parse(self):
         url = self.url_entry.get().strip()
         if not downloader.is_valid_url(url):
-            self._set_status("请输入有效的 URL")
+            self._log("✗ 请输入有效的 URL")
             return
         self.parse_btn.configure(state="disabled")
-        self.download_btn.configure(state="disabled")
+        self.action_btn.configure(state="disabled")
         self._clear_items()
-        self._set_status("正在解析...")
+        self._log("正在解析...")
         threading.Thread(target=self._run_parse, args=(url,), daemon=True).start()
 
     def _run_parse(self, url):
         try:
             items = downloader.parse_url(url)
             self.after(0, lambda: self._populate_items(items))
-            self.after(0, lambda: self._set_status(f"解析完成，共 {len(items)} 个条目"))
+            self.after(0, lambda: self._log(f"解析完成，共 {len(items)} 个条目"))
+            self.after(0, self._save_config)
         except Exception as e:
             msg = str(e)
-            self.after(0, lambda: self._set_status(f"解析失败: {msg}"))
             self.after(0, lambda: self._log(f"✗ 解析失败: {msg}"))
         finally:
             self.after(0, lambda: self.parse_btn.configure(state="normal"))
 
-    def _clear_progress(self):
-        for child in self.progress_frame.winfo_children():
-            child.destroy()
-        self.progress_rows = {}
-
-    def _get_progress_row(self, name):
-        if name not in self.progress_rows:
-            label = ctk.CTkLabel(self.progress_frame, text=name, anchor="w")
-            label.pack(fill="x", padx=4)
-            bar = ctk.CTkProgressBar(self.progress_frame)
-            bar.set(0)
-            bar.pack(fill="x", padx=4, pady=(0, 6))
-            self.progress_rows[name] = bar
-        return self.progress_rows[name]
+    def _find_row_by_url(self, url):
+        if not url:
+            return None
+        for r in self.item_rows:
+            if r["item"]["url"] == url:
+                return r
+        return None
 
     def _progress_hook(self, d):
-        name = os.path.basename(d.get("filename", ""))
-        if not name:
+        info = d.get("info_dict") or {}
+        url = info.get("webpage_url") or info.get("original_url")
+        row = self._find_row_by_url(url)
+        if row is None:
             return
         if d["status"] == "downloading":
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             done = d.get("downloaded_bytes", 0)
             frac = (done / total) if total else 0
-            self.after(0, lambda: self._get_progress_row(name).set(frac))
-            self.after(0, lambda: self._set_status(f"下载中: {name}"))
+            self.after(0, lambda: row["bar"].set(frac))
         elif d["status"] == "finished":
-            self.after(0, lambda: self._get_progress_row(name).set(1.0))
+            name = os.path.basename(d.get("filename", ""))
+            self.after(0, lambda: row["bar"].set(1.0))
             self.after(0, lambda: self._log(f"✓ 完成: {name}"))
 
+    def _set_action_state(self, state):
+        self.download_state = state
+        if state == "idle":
+            self.action_btn.configure(text="开始下载", state="normal" if self.item_rows else "disabled")
+        elif state == "running":
+            self.action_btn.configure(text="暂停", state="normal")
+        elif state == "paused":
+            self.action_btn.configure(text="继续", state="normal")
+
+    def _on_action_click(self):
+        if self.download_state == "idle":
+            self._start_download()
+        elif self.download_state == "running":
+            self.pause_event.clear()
+            self._set_action_state("paused")
+            self._log("已暂停（正在下载的条目会跑完）")
+        elif self.download_state == "paused":
+            self.pause_event.set()
+            self._set_action_state("running")
+            self._log("已继续")
+
     def _start_download(self):
-        urls = [item["url"] for var, item in self.item_checks if var.get()]
+        urls = [r["item"]["url"] for r in self.item_rows if r["var"].get()]
         if not urls:
-            self._set_status("请至少选择一个条目")
+            self._log("✗ 请至少选择一个条目")
             return
-        self.download_btn.configure(state="disabled")
+        for r in self.item_rows:
+            if r["var"].get():
+                r["bar"].set(0)
         self.parse_btn.configure(state="disabled")
-        self._clear_progress()
-        self._set_status("开始下载...")
+        self.pause_event.set()
+        self._set_action_state("running")
+        self._log("开始下载...")
         max_workers = int(self.workers_menu.get())
         threading.Thread(target=self._run_download, args=(urls, max_workers), daemon=True).start()
 
@@ -193,14 +225,14 @@ class App(ctk.CTk):
                 self.output_dir,
                 max_workers,
                 self._progress_hook,
+                pause_event=self.pause_event,
             )
-            self.after(0, lambda: self._set_status("全部下载完成"))
+            self.after(0, lambda: self._log("全部下载完成"))
         except Exception as e:
             msg = str(e)
-            self.after(0, lambda: self._set_status(f"错误: {msg}"))
             self.after(0, lambda: self._log(f"✗ 错误: {msg}"))
         finally:
-            self.after(0, lambda: self.download_btn.configure(state="normal"))
+            self.after(0, lambda: self._set_action_state("idle"))
             self.after(0, lambda: self.parse_btn.configure(state="normal"))
 
 
