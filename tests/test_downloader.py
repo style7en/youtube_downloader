@@ -1,4 +1,13 @@
-from downloader import build_format, QUALITY_PRESETS, is_valid_url, has_ffmpeg
+from downloader import (
+    build_format,
+    QUALITY_PRESETS,
+    is_valid_url,
+    has_ffmpeg,
+    build_ydl_opts,
+    download,
+)
+from unittest.mock import patch, MagicMock
+import pytest
 
 
 def test_quality_presets_keys():
@@ -29,3 +38,33 @@ def test_invalid_url():
 
 def test_has_ffmpeg_returns_bool():
     assert isinstance(has_ffmpeg(), bool)
+
+
+def test_build_ydl_opts_video():
+    opts = build_ydl_opts("最佳", "/tmp/out", playlist=False, progress_hook=None)
+    assert opts["format"] == "bestvideo+bestaudio/best"
+    assert opts["noplaylist"] is True
+    assert "/tmp/out" in opts["outtmpl"]
+
+
+def test_build_ydl_opts_playlist():
+    opts = build_ydl_opts("720p", "/tmp/out", playlist=True, progress_hook=None)
+    assert opts["noplaylist"] is False
+
+
+def test_build_ydl_opts_audio_has_postprocessor():
+    opts = build_ydl_opts("仅音频 (MP3)", "/tmp/out", playlist=False, progress_hook=None)
+    assert any(pp.get("key") == "FFmpegExtractAudio" for pp in opts.get("postprocessors", []))
+
+
+def test_download_invalid_url_raises():
+    with pytest.raises(ValueError):
+        download("bad url", "最佳", "/tmp", False, None)
+
+
+@patch("downloader.yt_dlp.YoutubeDL")
+def test_download_calls_ydl(mock_ydl):
+    instance = MagicMock()
+    mock_ydl.return_value.__enter__.return_value = instance
+    download("https://youtu.be/abc", "最佳", "/tmp", False, None)
+    instance.download.assert_called_once()

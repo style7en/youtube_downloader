@@ -1,5 +1,8 @@
+import os
 import shutil
 from urllib.parse import urlparse
+
+import yt_dlp
 
 QUALITY_PRESETS = {
     "最佳": "bestvideo+bestaudio/best",
@@ -23,3 +26,29 @@ def is_valid_url(url: str) -> bool:
 
 def has_ffmpeg() -> bool:
     return shutil.which("ffmpeg") is not None
+
+
+def build_ydl_opts(quality, output_dir, playlist, progress_hook):
+    opts = {
+        "format": build_format(quality),
+        "outtmpl": os.path.join(output_dir, "%(title)s.%(ext)s"),
+        "noplaylist": not playlist,
+        "ignoreerrors": True,
+    }
+    if progress_hook is not None:
+        opts["progress_hooks"] = [progress_hook]
+    if quality == "仅音频 (MP3)":
+        opts["postprocessors"] = [{
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "192",
+        }]
+    return opts
+
+
+def download(url, quality, output_dir, playlist, progress_hook):
+    if not is_valid_url(url):
+        raise ValueError("无效的 URL")
+    opts = build_ydl_opts(quality, output_dir, playlist, progress_hook)
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.download([url])
