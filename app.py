@@ -109,5 +109,9 @@ class App(ctk.CTk):
             self.after(0, lambda: self.download_btn.configure(state="normal"))
 
 
-if __name__ == "__main__":
+def main():
     App().mainloop()
+
+
+if __name__ == "__main__":
+    main()

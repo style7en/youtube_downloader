@@ -1,0 +1,22 @@
+[project]
+name = "youtube-downloader"
+version = "0.1.0"
+description = "基于 CustomTkinter 的 YouTube 视频下载器"
+requires-python = ">=3.9"
+dependencies = [
+    "yt-dlp",
+    "customtkinter",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+
