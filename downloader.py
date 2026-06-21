@@ -45,6 +45,7 @@ def build_ydl_opts(quality, output_dir, progress_hook):
         "outtmpl": os.path.join(output_dir, "%(title)s.%(ext)s"),
         "noplaylist": True,
         "ignoreerrors": True,
+        "overwrites": False,
     }
     if progress_hook is not None:
         opts["progress_hooks"] = [progress_hook]

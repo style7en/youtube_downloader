@@ -99,6 +99,11 @@ def test_build_ydl_opts_video():
     assert "/tmp/out" in opts["outtmpl"]
 
 
+def test_build_ydl_opts_overwrites_false():
+    opts = build_ydl_opts("最佳", "/tmp/out", progress_hook=None)
+    assert opts["overwrites"] is False
+
+
 def test_build_ydl_opts_audio_has_postprocessor():
     opts = build_ydl_opts("仅音频 (MP3)", "/tmp/out", progress_hook=None)
     assert any(pp.get("key") == "FFmpegExtractAudio" for pp in opts.get("postprocessors", []))
