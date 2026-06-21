@@ -5,6 +5,7 @@ from downloader import (
     has_ffmpeg,
     build_ydl_opts,
     download,
+    format_duration,
 )
 from unittest.mock import patch, MagicMock
 import pytest
@@ -38,6 +39,22 @@ def test_invalid_url():
 
 def test_has_ffmpeg_returns_bool():
     assert isinstance(has_ffmpeg(), bool)
+
+
+def test_format_duration_none():
+    assert format_duration(None) == "--:--"
+
+
+def test_format_duration_seconds():
+    assert format_duration(45) == "00:45"
+
+
+def test_format_duration_minutes():
+    assert format_duration(125) == "02:05"
+
+
+def test_format_duration_hours():
+    assert format_duration(3661) == "01:01:01"
 
 
 def test_build_ydl_opts_video():
