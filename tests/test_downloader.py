@@ -11,6 +11,7 @@ from downloader import (
 )
 from unittest.mock import patch, MagicMock
 import pytest
+import threading
 
 
 def test_quality_presets_keys():
@@ -140,11 +141,33 @@ def test_download_parallel_downloads_each_url(mock_ydl):
     assert sorted(called_urls) == [["https://youtu.be/v1"], ["https://youtu.be/v2"], ["https://youtu.be/v3"]]
 
 
-@patch("downloader.ThreadPoolExecutor")
+@patch("downloader.threading.Thread")
 @patch("downloader.yt_dlp.YoutubeDL")
-def test_download_parallel_uses_max_workers(mock_ydl, mock_pool):
+def test_download_parallel_uses_max_workers(mock_ydl, mock_thread):
     instance = MagicMock()
     mock_ydl.return_value.__enter__.return_value = instance
-    mock_pool.return_value.__enter__.return_value = MagicMock()
+    mock_thread.return_value = MagicMock()
     download_parallel(["https://youtu.be/v1"], "最佳", "/tmp", 4, None)
-    mock_pool.assert_called_once_with(max_workers=4)
+    assert mock_thread.call_count == 4
+
+
+@patch("downloader.yt_dlp.YoutubeDL")
+def test_download_parallel_pause_event_running(mock_ydl):
+    """pause_event 处于 set（运行）时，所有 URL 都被下载。"""
+    instance = MagicMock()
+    mock_ydl.return_value.__enter__.return_value = instance
+    pause_event = threading.Event()
+    pause_event.set()
+    urls = ["https://youtu.be/v1", "https://youtu.be/v2"]
+    download_parallel(urls, "最佳", "/tmp", 2, None, pause_event=pause_event)
+    assert instance.download.call_count == 2
+
+
+@patch("downloader.yt_dlp.YoutubeDL")
+def test_download_parallel_pause_event_none_still_works(mock_ydl):
+    """不传 pause_event 时（默认 None），所有 URL 都被下载。"""
+    instance = MagicMock()
+    mock_ydl.return_value.__enter__.return_value = instance
+    urls = ["https://youtu.be/v1", "https://youtu.be/v2"]
+    download_parallel(urls, "最佳", "/tmp", 2, None)
+    assert instance.download.call_count == 2

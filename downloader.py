@@ -1,6 +1,7 @@
 import os
+import queue
 import shutil
-from concurrent.futures import ThreadPoolExecutor
+import threading
 from urllib.parse import urlparse
 
 import yt_dlp
@@ -73,19 +74,34 @@ def _download_one(url, quality, output_dir, progress_hook):
         ydl.download([url])
 
 
-def download_parallel(urls, quality, output_dir, max_workers, progress_hook):
+def download_parallel(urls, quality, output_dir, max_workers, progress_hook, pause_event=None):
     if not urls:
         raise ValueError("没有要下载的条目")
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures = [
-            executor.submit(_download_one, url, quality, output_dir, progress_hook)
-            for url in urls
-        ]
-        for future in futures:
+
+    task_queue = queue.Queue()
+    for url in urls:
+        task_queue.put(url)
+
+    def worker():
+        while True:
+            if pause_event is not None:
+                pause_event.wait()
             try:
-                future.result()
+                url = task_queue.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                _download_one(url, quality, output_dir, progress_hook)
             except Exception:
                 pass
+            finally:
+                task_queue.task_done()
+
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(max_workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
 
 
 def _entry_url(entry):
