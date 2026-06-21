@@ -6,6 +6,7 @@ from downloader import (
     build_ydl_opts,
     download,
     format_duration,
+    parse_url,
 )
 from unittest.mock import patch, MagicMock
 import pytest
@@ -55,6 +56,40 @@ def test_format_duration_minutes():
 
 def test_format_duration_hours():
     assert format_duration(3661) == "01:01:01"
+
+
+@patch("downloader.yt_dlp.YoutubeDL")
+def test_parse_url_single_video(mock_ydl):
+    instance = MagicMock()
+    mock_ydl.return_value.__enter__.return_value = instance
+    instance.extract_info.return_value = {
+        "title": "单个视频",
+        "duration": 100,
+        "webpage_url": "https://youtu.be/abc",
+    }
+    items = parse_url("https://youtu.be/abc")
+    assert items == [{"title": "单个视频", "duration": 100, "url": "https://youtu.be/abc"}]
+
+
+@patch("downloader.yt_dlp.YoutubeDL")
+def test_parse_url_playlist(mock_ydl):
+    instance = MagicMock()
+    mock_ydl.return_value.__enter__.return_value = instance
+    instance.extract_info.return_value = {
+        "entries": [
+            {"title": "第一集", "duration": 60, "url": "https://youtu.be/v1"},
+            {"title": "第二集", "duration": 120, "url": "https://youtu.be/v2"},
+        ],
+    }
+    items = parse_url("https://youtube.com/playlist?list=xyz")
+    assert len(items) == 2
+    assert items[0] == {"title": "第一集", "duration": 60, "url": "https://youtu.be/v1"}
+    assert items[1]["title"] == "第二集"
+
+
+def test_parse_url_invalid_raises():
+    with pytest.raises(ValueError):
+        parse_url("not a url")
 
 
 def test_build_ydl_opts_video():

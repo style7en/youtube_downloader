@@ -63,3 +63,28 @@ def download(url, quality, output_dir, playlist, progress_hook):
     opts = build_ydl_opts(quality, output_dir, playlist, progress_hook)
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
+
+
+def _entry_url(entry):
+    return entry.get("webpage_url") or entry.get("url") or entry.get("id")
+
+
+def parse_url(url):
+    if not is_valid_url(url):
+        raise ValueError("无效的 URL")
+    opts = {"quiet": True, "extract_flat": "in_playlist", "skip_download": True}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+    entries = info.get("entries")
+    if entries is None:
+        entries = [info]
+    items = []
+    for entry in entries:
+        if entry is None:
+            continue
+        items.append({
+            "title": entry.get("title", "未知标题"),
+            "duration": entry.get("duration"),
+            "url": _entry_url(entry),
+        })
+    return items
