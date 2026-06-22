@@ -33,6 +33,8 @@ class App(ctk.CTk):
         self._build_ui()
         if not downloader.has_ffmpeg():
             self._log("⚠ 未检测到 ffmpeg：MP3 转换和高质量合并将不可用。")
+        if not downloader.has_node():
+            self._log("⚠ 未检测到 Node.js：将使用 android 客户端模式下载（可能画质或格式受限），建议安装 Node.js 以获得更好体验。")
         if self._last_url:
             self.url_entry.insert(0, self._last_url)
 
