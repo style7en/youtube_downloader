@@ -11,6 +11,7 @@ def test_load_config_missing_file_returns_defaults(tmp_path):
     assert data["last_url"] == ""
     assert data["output_dir"]
     assert data["cookies"] is None
+    assert data["cookies_file"] is None
 
 
 def test_save_then_load_roundtrip(tmp_path):
@@ -29,3 +30,4 @@ def test_load_config_corrupt_json_returns_defaults(tmp_path):
         data = config.load_config()
     assert data["last_url"] == ""
     assert data["output_dir"]
+    assert data["cookies"] is None

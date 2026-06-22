@@ -21,6 +21,8 @@ class App(ctk.CTk):
         self.output_dir = cfg["output_dir"]
         self._last_url = cfg["last_url"]
         self.cookies_var = ctk.StringVar(value=cfg["cookies"] or "None")
+        self.cookies_file_path = cfg.get("cookies_file")
+        self.cookies_var.trace("w", self._on_cookies_mode_change)
 
         self.item_rows = []
         self.pause_event = threading.Event()
@@ -72,8 +74,19 @@ class App(ctk.CTk):
         self.workers_menu.pack(side="left")
         ctk.CTkLabel(opt_row, text="Cookies").pack(side="left", padx=(16, 8))
         self.cookies_menu = ctk.CTkOptionMenu(opt_row, variable=self.cookies_var,
-                                               values=["None", "chrome", "edge", "firefox", "brave"])
+                                               values=["None", "chrome", "edge", "firefox", "brave", "文件..."])
         self.cookies_menu.pack(side="left")
+        row += 1
+
+        cookies_file_row = ctk.CTkFrame(self)
+        cookies_file_row.grid(row=row, column=0, sticky="ew", **pad)
+        cookies_file_row.grid_columnconfigure(0, weight=1)
+        self.cookies_file_btn = ctk.CTkButton(cookies_file_row, text="选择 cookies 文件", width=120,
+                                                command=self._choose_cookies_file)
+        self.cookies_file_btn.grid(row=0, column=0, sticky="w", padx=(0, 8))
+        self.cookies_file_label = ctk.CTkLabel(cookies_file_row, text="", anchor="w")
+        self.cookies_file_label.grid(row=0, column=1, sticky="ew")
+        self._update_cookies_file_ui()
         row += 1
 
         folder_row = ctk.CTkFrame(self)
@@ -97,8 +110,34 @@ class App(ctk.CTk):
         config.save_config({
             "last_url": self.url_entry.get().strip(),
             "output_dir": self.output_dir,
-            "cookies": None if cookies_val == "None" else cookies_val,
+            "cookies": None if cookies_val in ("None", "文件...") else cookies_val,
+            "cookies_file": self.cookies_file_path if cookies_val == "文件..." else None,
         })
+
+    def _on_cookies_mode_change(self, *args):
+        self._update_cookies_file_ui()
+        self._save_config()
+
+    def _update_cookies_file_ui(self):
+        is_file_mode = self.cookies_var.get() == "文件..."
+        state = "normal" if is_file_mode else "disabled"
+        self.cookies_file_btn.configure(state=state)
+        if is_file_mode and self.cookies_file_path:
+            self.cookies_file_label.configure(text=f"已选择: {self.cookies_file_path}")
+        elif is_file_mode:
+            self.cookies_file_label.configure(text="请选择一个 cookies.txt 文件")
+        else:
+            self.cookies_file_label.configure(text="")
+
+    def _choose_cookies_file(self):
+        path = filedialog.askopenfilename(
+            title="选择 cookies.txt 文件",
+            filetypes=[("Text files", "*.txt"), ("All files", "*.*")],
+        )
+        if path:
+            self.cookies_file_path = path
+            self.cookies_file_label.configure(text=f"已选择: {path}")
+            self._save_config()
 
     def _choose_folder(self):
         folder = filedialog.askdirectory(initialdir=self.output_dir)
@@ -150,12 +189,16 @@ class App(ctk.CTk):
         self.action_btn.configure(state="disabled")
         self._clear_items()
         self._log("正在解析...")
-        cookies = None if self.cookies_var.get() == "None" else self.cookies_var.get()
-        threading.Thread(target=self._run_parse, args=(url, cookies), daemon=True).start()
+        raw = self.cookies_var.get()
+        cookies = None if raw == "None" else raw
+        cookies_file = self.cookies_file_path if raw == "文件..." else None
+        if cookies_file:
+            cookies = None
+        threading.Thread(target=self._run_parse, args=(url, cookies, cookies_file), daemon=True).start()
 
-    def _run_parse(self, url, cookies):
+    def _run_parse(self, url, cookies, cookies_file):
         try:
-            items = downloader.parse_url(url, cookies=cookies)
+            items = downloader.parse_url(url, cookies=cookies, cookies_file=cookies_file)
             self.after(0, lambda: self._populate_items(items))
             self.after(0, lambda: self._log(f"解析完成，共 {len(items)} 个条目"))
             self.after(0, self._save_config)
@@ -163,7 +206,7 @@ class App(ctk.CTk):
             msg = str(e)
             self.after(0, lambda: self._log(f"✗ 解析失败: {msg}"))
             if cookies and "cookie" in msg.lower():
-                self.after(0, lambda: self._log("💡 提示：Edge/Chrome 运行时 cookie 被锁定。请关闭浏览器后再试，或以管理员身份运行本程序，或选择 Cookies 为 None 以匿名方式访问。"))
+                self.after(0, lambda: self._log("💡 提示：Edge/Chrome 运行时 cookie 被锁定。请关闭浏览器后再试，或以管理员身份运行本程序，或选择 Cookies 文件方式（推荐）。"))
         finally:
             self.after(0, lambda: self.parse_btn.configure(state="normal"))
 
@@ -225,10 +268,14 @@ class App(ctk.CTk):
         self._set_action_state("running")
         self._log("开始下载...")
         max_workers = int(self.workers_menu.get())
-        cookies = None if self.cookies_var.get() == "None" else self.cookies_var.get()
-        threading.Thread(target=self._run_download, args=(urls, max_workers, cookies), daemon=True).start()
+        raw = self.cookies_var.get()
+        cookies = None if raw == "None" else raw
+        cookies_file = self.cookies_file_path if raw == "文件..." else None
+        if cookies_file:
+            cookies = None
+        threading.Thread(target=self._run_download, args=(urls, max_workers, cookies, cookies_file), daemon=True).start()
 
-    def _run_download(self, urls, max_workers, cookies):
+    def _run_download(self, urls, max_workers, cookies, cookies_file):
         try:
             downloader.download_parallel(
                 urls,
@@ -238,13 +285,14 @@ class App(ctk.CTk):
                 self._progress_hook,
                 pause_event=self.pause_event,
                 cookies=cookies,
+                cookies_file=cookies_file,
             )
             self.after(0, lambda: self._log("全部下载完成"))
         except Exception as e:
             msg = str(e)
             self.after(0, lambda: self._log(f"✗ 错误: {msg}"))
             if cookies and "cookie" in msg.lower():
-                self.after(0, lambda: self._log("💡 提示：Edge/Chrome 运行时 cookie 被锁定。请关闭浏览器后再试，或以管理员身份运行本程序，或选择 Cookies 为 None 以匿名方式访问。"))
+                self.after(0, lambda: self._log("💡 提示：Edge/Chrome 运行时 cookie 被锁定。请关闭浏览器后再试，或以管理员身份运行本程序，或选择 Cookies 文件方式（推荐）。"))
         finally:
             self.after(0, lambda: self._set_action_state("idle"))
             self.after(0, lambda: self.parse_btn.configure(state="normal"))

@@ -129,6 +129,13 @@ def test_build_ydl_opts_with_cookies():
 def test_build_ydl_opts_without_cookies():
     opts = build_ydl_opts("最佳", "/tmp/out", progress_hook=None)
     assert "cookiesfrombrowser" not in opts
+    assert "cookiefile" not in opts
+
+
+def test_build_ydl_opts_with_cookies_file():
+    opts = build_ydl_opts("最佳", "/tmp/out", progress_hook=None, cookies_file=r"C:\tmp\cookies.txt")
+    assert opts["cookiefile"] == r"C:\tmp\cookies.txt"
+    assert "cookiesfrombrowser" not in opts
 
 
 def test_download_empty_list_raises():
