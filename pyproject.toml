@@ -6,6 +6,7 @@ requires-python = ">=3.9"
 dependencies = [
     "yt-dlp",
     "customtkinter",
+    "browser-cookie3",
 ]
 
 [dependency-groups]

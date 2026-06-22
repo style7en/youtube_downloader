@@ -162,6 +162,8 @@ class App(ctk.CTk):
         except Exception as e:
             msg = str(e)
             self.after(0, lambda: self._log(f"✗ 解析失败: {msg}"))
+            if cookies and "cookie" in msg.lower():
+                self.after(0, lambda: self._log("💡 提示：Edge/Chrome 运行时 cookie 被锁定。请关闭浏览器后再试，或以管理员身份运行本程序，或选择 Cookies 为 None 以匿名方式访问。"))
         finally:
             self.after(0, lambda: self.parse_btn.configure(state="normal"))
 
@@ -241,6 +243,8 @@ class App(ctk.CTk):
         except Exception as e:
             msg = str(e)
             self.after(0, lambda: self._log(f"✗ 错误: {msg}"))
+            if cookies and "cookie" in msg.lower():
+                self.after(0, lambda: self._log("💡 提示：Edge/Chrome 运行时 cookie 被锁定。请关闭浏览器后再试，或以管理员身份运行本程序，或选择 Cookies 为 None 以匿名方式访问。"))
         finally:
             self.after(0, lambda: self._set_action_state("idle"))
             self.after(0, lambda: self.parse_btn.configure(state="normal"))
