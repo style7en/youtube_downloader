@@ -58,8 +58,8 @@ def build_ydl_opts(quality, output_dir, progress_hook, cookies=None, cookies_fil
         opts["cookiefile"] = _clean_cookies_file(cookies_file)
     elif cookies is not None:
         opts["cookiesfrombrowser"] = (cookies,)
-    if not has_node():
-        opts["extractor_args"] = {"youtube": {"player_client": ["android"]}}
+    if has_node():
+        opts["js_runtimes"] = {"node": {}}
     if progress_hook is not None:
         opts["progress_hooks"] = [progress_hook]
     if quality == "仅音频 (MP3)":
@@ -151,8 +151,8 @@ def parse_url(url, cookies=None, cookies_file=None):
     if not is_valid_url(url):
         raise ValueError("无效的 URL")
     opts = {"quiet": True, "extract_flat": "in_playlist", "skip_download": True}
-    if not has_node():
-        opts["extractor_args"] = {"youtube": {"player_client": ["android"]}}
+    if has_node():
+        opts["js_runtimes"] = {"node": {}}
     if cookies_file is not None:
         opts["cookiefile"] = _clean_cookies_file(cookies_file)
     elif cookies is not None:

@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "基于 CustomTkinter 的 YouTube 视频下载器"
 requires-python = ">=3.9"
 dependencies = [
-    "yt-dlp",
+    "yt-dlp[default]",
     "customtkinter",
     "browser-cookie3",
 ]
