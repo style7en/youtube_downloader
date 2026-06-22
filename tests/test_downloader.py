@@ -4,7 +4,6 @@ from downloader import (
     is_valid_url,
     has_ffmpeg,
     build_ydl_opts,
-    download,
     format_duration,
     parse_url,
     download_parallel,
@@ -137,20 +136,6 @@ def test_build_ydl_opts_with_cookies_file(mock_clean):
     opts = build_ydl_opts("最佳", "/tmp/out", progress_hook=None, cookies_file=r"C:\tmp\cookies.txt")
     assert opts["cookiefile"] == r"C:\tmp\clean_cookies.txt"
     assert "cookiesfrombrowser" not in opts
-
-
-def test_download_empty_list_raises():
-    with pytest.raises(ValueError):
-        download([], "最佳", "/tmp", None)
-
-
-@patch("downloader.yt_dlp.YoutubeDL")
-def test_download_calls_ydl_with_list(mock_ydl):
-    instance = MagicMock()
-    mock_ydl.return_value.__enter__.return_value = instance
-    urls = ["https://youtu.be/v1", "https://youtu.be/v2"]
-    download(urls, "最佳", "/tmp", None)
-    instance.download.assert_called_once_with(urls)
 
 
 def test_download_parallel_empty_list_raises():

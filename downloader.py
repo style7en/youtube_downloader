@@ -46,6 +46,37 @@ def format_duration(seconds):
     return f"{m:02d}:{s:02d}"
 
 
+def _clean_cookies_file(source_path):
+    """读取 cookies.txt，只保留 youtube.com 相关行，修复格式后写入临时文件并返回路径。"""
+    temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False, suffix=".txt")
+    kept = False
+    with open(source_path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                temp.write(line)
+                continue
+            parts = stripped.split("\t")
+            if len(parts) < 2:
+                continue
+            domain = parts[0]
+            if ".youtube.com" not in domain and domain != "youtube.com":
+                continue
+            # 修复 domain_specified 字段：domain 以 . 开头则应为 TRUE，否则为 FALSE
+            parts[1] = "TRUE" if domain.startswith(".") else "FALSE"
+            temp.write("\t".join(parts) + "\n")
+            kept = True
+    temp.close()
+    if not kept:
+        os.unlink(temp.name)
+        raise ValueError("cookies.txt 中未找到 youtube.com 相关的 cookie，请确认已登录 YouTube 后重新导出。")
+    return temp.name
+
+
+def _entry_url(entry):
+    return entry.get("webpage_url") or entry.get("url") or entry.get("id")
+
+
 def build_ydl_opts(quality, output_dir, progress_hook, cookies=None, cookies_file=None):
     opts = {
         "format": build_format(quality),
@@ -71,12 +102,31 @@ def build_ydl_opts(quality, output_dir, progress_hook, cookies=None, cookies_fil
     return opts
 
 
-def download(urls, quality, output_dir, progress_hook, cookies=None, cookies_file=None):
-    if not urls:
-        raise ValueError("没有要下载的条目")
-    opts = build_ydl_opts(quality, output_dir, progress_hook, cookies=cookies, cookies_file=cookies_file)
+def parse_url(url, cookies=None, cookies_file=None):
+    if not is_valid_url(url):
+        raise ValueError("无效的 URL")
+    opts = {"quiet": True, "extract_flat": "in_playlist", "skip_download": True}
+    if has_node():
+        opts["js_runtimes"] = {"node": {}}
+    if cookies_file is not None:
+        opts["cookiefile"] = _clean_cookies_file(cookies_file)
+    elif cookies is not None:
+        opts["cookiesfrombrowser"] = (cookies,)
     with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.download(urls)
+        info = ydl.extract_info(url, download=False)
+    entries = info.get("entries")
+    if entries is None:
+        entries = [info]
+    items = []
+    for entry in entries:
+        if entry is None:
+            continue
+        items.append({
+            "title": entry.get("title", "未知标题"),
+            "duration": entry.get("duration"),
+            "url": _entry_url(entry),
+        })
+    return items
 
 
 def _download_one(url, quality, output_dir, progress_hook, cookies, cookies_file):
@@ -113,62 +163,3 @@ def download_parallel(urls, quality, output_dir, max_workers, progress_hook, pau
         t.start()
     for t in threads:
         t.join()
-
-
-def _clean_cookies_file(source_path):
-    """读取 cookies.txt，只保留 youtube.com 相关行，修复格式后写入临时文件并返回路径。"""
-    temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False, suffix=".txt")
-    kept = False
-    with open(source_path, "r", encoding="utf-8", errors="replace") as f:
-        for line in f:
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                temp.write(line)
-                continue
-            parts = stripped.split("\t")
-            if len(parts) < 2:
-                continue
-            domain = parts[0]
-            if ".youtube.com" not in domain and domain != "youtube.com":
-                continue
-            # 修复 domain_specified 字段：domain 以 . 开头则应为 TRUE，否则为 FALSE
-            initial_dot = domain.startswith(".")
-            parts[1] = "TRUE" if initial_dot else "FALSE"
-            temp.write("\t".join(parts) + "\n")
-            kept = True
-    temp.close()
-    if not kept:
-        os.unlink(temp.name)
-        raise ValueError("cookies.txt 中未找到 youtube.com 相关的 cookie，请确认已登录 YouTube 后重新导出。")
-    return temp.name
-
-
-def _entry_url(entry):
-    return entry.get("webpage_url") or entry.get("url") or entry.get("id")
-
-
-def parse_url(url, cookies=None, cookies_file=None):
-    if not is_valid_url(url):
-        raise ValueError("无效的 URL")
-    opts = {"quiet": True, "extract_flat": "in_playlist", "skip_download": True}
-    if has_node():
-        opts["js_runtimes"] = {"node": {}}
-    if cookies_file is not None:
-        opts["cookiefile"] = _clean_cookies_file(cookies_file)
-    elif cookies is not None:
-        opts["cookiesfrombrowser"] = (cookies,)
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=False)
-    entries = info.get("entries")
-    if entries is None:
-        entries = [info]
-    items = []
-    for entry in entries:
-        if entry is None:
-            continue
-        items.append({
-            "title": entry.get("title", "未知标题"),
-            "duration": entry.get("duration"),
-            "url": _entry_url(entry),
-        })
-    return items
