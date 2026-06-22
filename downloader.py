@@ -1,6 +1,7 @@
 import os
 import queue
 import shutil
+import tempfile
 import threading
 from urllib.parse import urlparse
 
@@ -50,7 +51,7 @@ def build_ydl_opts(quality, output_dir, progress_hook, cookies=None, cookies_fil
         "overwrites": False,
     }
     if cookies_file is not None:
-        opts["cookiefile"] = cookies_file
+        opts["cookiefile"] = _clean_cookies_file(cookies_file)
     elif cookies is not None:
         opts["cookiesfrombrowser"] = (cookies,)
     if progress_hook is not None:
@@ -108,6 +109,27 @@ def download_parallel(urls, quality, output_dir, max_workers, progress_hook, pau
         t.join()
 
 
+def _clean_cookies_file(source_path):
+    """读取 cookies.txt，只保留 youtube.com 相关行，写入临时文件并返回路径。"""
+    temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False, suffix=".txt")
+    kept = False
+    with open(source_path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                temp.write(line)
+                continue
+            parts = stripped.split("\t")
+            if len(parts) >= 1 and (".youtube.com" in parts[0] or parts[0] == "youtube.com"):
+                temp.write(line)
+                kept = True
+    temp.close()
+    if not kept:
+        os.unlink(temp.name)
+        raise ValueError("cookies.txt 中未找到 youtube.com 相关的 cookie，请确认已登录 YouTube 后重新导出。")
+    return temp.name
+
+
 def _entry_url(entry):
     return entry.get("webpage_url") or entry.get("url") or entry.get("id")
 
@@ -117,7 +139,7 @@ def parse_url(url, cookies=None, cookies_file=None):
         raise ValueError("无效的 URL")
     opts = {"quiet": True, "extract_flat": "in_playlist", "skip_download": True}
     if cookies_file is not None:
-        opts["cookiefile"] = cookies_file
+        opts["cookiefile"] = _clean_cookies_file(cookies_file)
     elif cookies is not None:
         opts["cookiesfrombrowser"] = (cookies,)
     with yt_dlp.YoutubeDL(opts) as ydl:

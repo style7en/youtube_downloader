@@ -132,9 +132,10 @@ def test_build_ydl_opts_without_cookies():
     assert "cookiefile" not in opts
 
 
-def test_build_ydl_opts_with_cookies_file():
+@patch("downloader._clean_cookies_file", return_value=r"C:\tmp\clean_cookies.txt")
+def test_build_ydl_opts_with_cookies_file(mock_clean):
     opts = build_ydl_opts("最佳", "/tmp/out", progress_hook=None, cookies_file=r"C:\tmp\cookies.txt")
-    assert opts["cookiefile"] == r"C:\tmp\cookies.txt"
+    assert opts["cookiefile"] == r"C:\tmp\clean_cookies.txt"
     assert "cookiesfrombrowser" not in opts
 
 
