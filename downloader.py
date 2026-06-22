@@ -110,7 +110,7 @@ def download_parallel(urls, quality, output_dir, max_workers, progress_hook, pau
 
 
 def _clean_cookies_file(source_path):
-    """读取 cookies.txt，只保留 youtube.com 相关行，写入临时文件并返回路径。"""
+    """读取 cookies.txt，只保留 youtube.com 相关行，修复格式后写入临时文件并返回路径。"""
     temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False, suffix=".txt")
     kept = False
     with open(source_path, "r", encoding="utf-8", errors="replace") as f:
@@ -120,9 +120,16 @@ def _clean_cookies_file(source_path):
                 temp.write(line)
                 continue
             parts = stripped.split("\t")
-            if len(parts) >= 1 and (".youtube.com" in parts[0] or parts[0] == "youtube.com"):
-                temp.write(line)
-                kept = True
+            if len(parts) < 2:
+                continue
+            domain = parts[0]
+            if ".youtube.com" not in domain and domain != "youtube.com":
+                continue
+            # 修复 domain_specified 字段：domain 以 . 开头则应为 TRUE，否则为 FALSE
+            initial_dot = domain.startswith(".")
+            parts[1] = "TRUE" if initial_dot else "FALSE"
+            temp.write("\t".join(parts) + "\n")
+            kept = True
     temp.close()
     if not kept:
         os.unlink(temp.name)
