@@ -84,6 +84,9 @@ def build_ydl_opts(quality, output_dir, progress_hook, cookies=None, cookies_fil
         "noplaylist": True,
         "ignoreerrors": False,
         "overwrites": False,
+        "retries": 10,
+        "fragment_retries": 10,
+        "file_access_retries": 3,
     }
     if cookies_file is not None:
         opts["cookiefile"] = _clean_cookies_file(cookies_file)

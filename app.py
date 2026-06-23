@@ -1,4 +1,5 @@
 import os
+import re
 import threading
 import customtkinter as ctk
 from tkinter import filedialog
@@ -13,8 +14,13 @@ ctk.set_default_color_theme("blue")
 class _GuiLogger:
     """yt-dlp logger 适配器：把 warning / error 转发到 GUI 日志区。"""
 
+    _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
     def __init__(self, app):
         self._app = app
+
+    def _clean(self, msg):
+        return self._ANSI_RE.sub("", str(msg)).strip()
 
     def debug(self, msg):
         pass
@@ -23,10 +29,16 @@ class _GuiLogger:
         pass
 
     def warning(self, msg):
-        self._app.after(0, lambda: self._app._log(f"⚠ {msg}"))
+        clean = self._clean(msg)
+        if not clean:
+            return
+        self._app.after(0, lambda: self._app._log(f"⚠ {clean}"))
 
     def error(self, msg):
-        self._app.after(0, lambda: self._app._log(f"✗ {msg}"))
+        clean = self._clean(msg)
+        if not clean:
+            return
+        self._app.after(0, lambda: self._app._log(f"✗ {clean}"))
 
 
 class App(ctk.CTk):
@@ -259,7 +271,8 @@ class App(ctk.CTk):
                 self.after(0, lambda: row["bar"].set(1.0))
             self.after(0, lambda: self._log(f"✓ 完成: {title}"))
         else:
-            self.after(0, lambda: self._log(f"✗ 失败: {title} — {error}"))
+            clean = _GuiLogger._ANSI_RE.sub("", error or "").strip() or "未知错误"
+            self.after(0, lambda: self._log(f"✗ 失败: {title} — {clean}"))
 
     def _set_action_state(self, state):
         self.download_state = state
