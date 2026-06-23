@@ -10,6 +10,25 @@ ctk.set_appearance_mode("system")
 ctk.set_default_color_theme("blue")
 
 
+class _GuiLogger:
+    """yt-dlp logger 适配器：把 warning / error 转发到 GUI 日志区。"""
+
+    def __init__(self, app):
+        self._app = app
+
+    def debug(self, msg):
+        pass
+
+    def info(self, msg):
+        pass
+
+    def warning(self, msg):
+        self._app.after(0, lambda: self._app._log(f"⚠ {msg}"))
+
+    def error(self, msg):
+        self._app.after(0, lambda: self._app._log(f"✗ {msg}"))
+
+
 class App(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -231,10 +250,16 @@ class App(ctk.CTk):
             done = d.get("downloaded_bytes", 0)
             frac = (done / total) if total else 0
             self.after(0, lambda: row["bar"].set(frac))
-        elif d["status"] == "finished":
-            name = os.path.basename(d.get("filename", ""))
-            self.after(0, lambda: row["bar"].set(1.0))
-            self.after(0, lambda: self._log(f"✓ 完成: {name}"))
+
+    def _on_item_done(self, url, ok, error):
+        row = self._find_row_by_url(url)
+        title = row["item"]["title"] if row else url
+        if ok:
+            if row is not None:
+                self.after(0, lambda: row["bar"].set(1.0))
+            self.after(0, lambda: self._log(f"✓ 完成: {title}"))
+        else:
+            self.after(0, lambda: self._log(f"✗ 失败: {title} — {error}"))
 
     def _set_action_state(self, state):
         self.download_state = state
@@ -288,6 +313,8 @@ class App(ctk.CTk):
                 pause_event=self.pause_event,
                 cookies=cookies,
                 cookies_file=cookies_file,
+                item_callback=self._on_item_done,
+                logger=_GuiLogger(self),
             )
             self.after(0, lambda: self._log("全部下载完成"))
         except Exception as e:

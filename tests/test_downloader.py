@@ -184,3 +184,34 @@ def test_download_parallel_pause_event_none_still_works(mock_ydl):
     urls = ["https://youtu.be/v1", "https://youtu.be/v2"]
     download_parallel(urls, "最佳", "/tmp", 2, None)
     assert instance.download.call_count == 2
+
+
+@patch("downloader.yt_dlp.YoutubeDL")
+def test_download_parallel_item_callback_success(mock_ydl):
+    """retcode 为 0 时 item_callback 报告成功。"""
+    instance = MagicMock()
+    instance.download.return_value = 0
+    mock_ydl.return_value.__enter__.return_value = instance
+    calls = []
+    download_parallel(
+        ["https://youtu.be/v1"], "最佳", "/tmp", 1, None,
+        item_callback=lambda url, ok, err: calls.append((url, ok, err)),
+    )
+    assert calls == [("https://youtu.be/v1", True, None)]
+
+
+@patch("downloader.yt_dlp.YoutubeDL")
+def test_download_parallel_item_callback_failure(mock_ydl):
+    """retcode 非零时 item_callback 报告失败。"""
+    instance = MagicMock()
+    instance.download.return_value = 1
+    mock_ydl.return_value.__enter__.return_value = instance
+    calls = []
+    download_parallel(
+        ["https://youtu.be/v1"], "最佳", "/tmp", 1, None,
+        item_callback=lambda url, ok, err: calls.append((url, ok, err)),
+    )
+    assert len(calls) == 1
+    assert calls[0][0] == "https://youtu.be/v1"
+    assert calls[0][1] is False
+    assert "1" in calls[0][2]

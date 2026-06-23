@@ -82,7 +82,7 @@ def build_ydl_opts(quality, output_dir, progress_hook, cookies=None, cookies_fil
         "format": build_format(quality),
         "outtmpl": os.path.join(output_dir, "%(title)s.%(ext)s"),
         "noplaylist": True,
-        "ignoreerrors": True,
+        "ignoreerrors": False,
         "overwrites": False,
     }
     if cookies_file is not None:
@@ -129,13 +129,23 @@ def parse_url(url, cookies=None, cookies_file=None):
     return items
 
 
-def _download_one(url, quality, output_dir, progress_hook, cookies, cookies_file):
+def _download_one(url, quality, output_dir, progress_hook, cookies, cookies_file, logger=None):
     opts = build_ydl_opts(quality, output_dir, progress_hook, cookies=cookies, cookies_file=cookies_file)
+    if logger is not None:
+        opts["logger"] = logger
     with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.download([url])
+        retcode = ydl.download([url])
+        if retcode != 0:
+            raise RuntimeError(f"yt-dlp 返回错误码 {retcode}")
 
 
-def download_parallel(urls, quality, output_dir, max_workers, progress_hook, pause_event=None, cookies=None, cookies_file=None):
+def download_parallel(urls, quality, output_dir, max_workers, progress_hook, pause_event=None,
+                      cookies=None, cookies_file=None, item_callback=None, logger=None):
+    """并行下载 URL 列表。
+
+    item_callback(url, ok, error): 每个条目完成时回调，ok 为 bool，error 为失败时的异常消息。
+    logger: yt-dlp 的 logger 对象（提供 debug/info/warning/error 方法）。
+    """
     if not urls:
         raise ValueError("没有要下载的条目")
 
@@ -151,11 +161,14 @@ def download_parallel(urls, quality, output_dir, max_workers, progress_hook, pau
                 url = task_queue.get_nowait()
             except queue.Empty:
                 return
+            error = None
             try:
-                _download_one(url, quality, output_dir, progress_hook, cookies, cookies_file)
-            except Exception:
-                pass
+                _download_one(url, quality, output_dir, progress_hook, cookies, cookies_file, logger=logger)
+            except Exception as e:
+                error = str(e) or e.__class__.__name__
             finally:
+                if item_callback is not None:
+                    item_callback(url, error is None, error)
                 task_queue.task_done()
 
     threads = [threading.Thread(target=worker, daemon=True) for _ in range(max_workers)]
