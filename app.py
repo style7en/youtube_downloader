@@ -51,7 +51,10 @@ class App(ctk.CTk):
         cfg = config.load_config()
         self.output_dir = cfg["output_dir"]
         self._last_url = cfg["last_url"]
-        self.cookies_var = ctk.StringVar(value=cfg["cookies"] or "None")
+        cookies_val = cfg["cookies"]
+        if cookies_val == "file" or (cookies_val is None and cfg.get("cookies_file")):
+            cookies_val = "文件..."
+        self.cookies_var = ctk.StringVar(value=cookies_val or "None")
         self.cookies_file_path = cfg.get("cookies_file")
         self.cookies_var.trace("w", self._on_cookies_mode_change)
 
@@ -142,7 +145,7 @@ class App(ctk.CTk):
         config.save_config({
             "last_url": self.url_entry.get().strip(),
             "output_dir": self.output_dir,
-            "cookies": None if cookies_val in ("None", "文件...") else cookies_val,
+            "cookies": None if cookies_val == "None" else cookies_val,
             "cookies_file": self.cookies_file_path if cookies_val == "文件..." else None,
         })
 

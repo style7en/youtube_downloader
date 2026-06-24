@@ -118,6 +118,7 @@ def test_build_ydl_opts_overwrites_false():
 def test_build_ydl_opts_audio_has_postprocessor():
     opts = build_ydl_opts("仅音频 (MP3)", "/tmp/out", progress_hook=None)
     assert any(pp.get("key") == "FFmpegExtractAudio" for pp in opts.get("postprocessors", []))
+    assert opts["merge_output_format"] == "mp4"
 
 
 def test_build_ydl_opts_with_cookies():
