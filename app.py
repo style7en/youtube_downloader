@@ -45,8 +45,8 @@ class App(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("YouTube 下载器")
-        self.geometry("680x620")
-        self.minsize(560, 540)
+        self.geometry("680x720")
+        self.minsize(600, 640)
 
         cfg = config.load_config()
         self.output_dir = cfg["output_dir"]
@@ -91,7 +91,7 @@ class App(ctk.CTk):
         ctk.CTkButton(sel_row, text="全不选", width=80, command=self._select_none).pack(side="left")
         row += 1
 
-        self.items_frame = ctk.CTkScrollableFrame(self, height=260, label_text="条目列表")
+        self.items_frame = ctk.CTkScrollableFrame(self, height=280, label_text="条目列表")
         self.items_frame.grid(row=row, column=0, sticky="ew", **pad)
         self.items_frame.grid_columnconfigure(0, weight=1)
         row += 1
@@ -136,7 +136,6 @@ class App(ctk.CTk):
 
         self.logbox = ctk.CTkTextbox(self, height=120)
         self.logbox.grid(row=row, column=0, sticky="ew", **pad)
-        self.grid_rowconfigure(row, weight=1)
 
     def _save_config(self):
         cookies_val = self.cookies_var.get()
