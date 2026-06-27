@@ -43,7 +43,7 @@ sudo apt install nodejs ffmpeg
 run.bat
 
 # macOS / Linux / Git Bash
-./run.sh
+uv sync && uv run python app.py
 ```
 
 脚本会自动 `uv sync` 同步依赖并启动应用。
@@ -83,4 +83,4 @@ uv run pytest tests/ -v
 - `app.py` — CustomTkinter 图形界面
 - `config.py` — 配置读写
 - `tests/` — 单元测试
-- `run.bat` / `run.sh` — 启动脚本
+- `run.bat` — 启动脚本
