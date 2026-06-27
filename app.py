@@ -195,15 +195,23 @@ class App(ctk.CTk):
         for item in items:
             row_frame = ctk.CTkFrame(self.items_frame, fg_color="transparent")
             row_frame.pack(fill="x", pady=2)
-            row_frame.grid_columnconfigure(0, weight=1)
+            row_frame.grid_columnconfigure(1, weight=1)
             var = ctk.BooleanVar(value=True)
             text = f"{item['title']} ({downloader.format_duration(item['duration'])})"
-            cb = ctk.CTkCheckBox(row_frame, text=text, variable=var)
-            cb.grid(row=0, column=0, sticky="w")
-            bar = ctk.CTkProgressBar(row_frame, height=6)
-            bar.set(0)
-            bar.grid(row=1, column=0, sticky="ew", padx=(28, 0), pady=(2, 0))
-            self.item_rows.append({"var": var, "bar": bar, "item": item})
+            cb = ctk.CTkCheckBox(row_frame, text="", variable=var, width=24)
+            cb.grid(row=0, column=0, sticky="w", padx=(0, 4))
+
+            track = ctk.CTkFrame(row_frame, height=28, fg_color="#BBBBBB", corner_radius=6)
+            track.grid(row=0, column=1, sticky="ew")
+            track.grid_propagate(False)
+
+            fill = ctk.CTkFrame(track, fg_color="#1F6AA5", corner_radius=6)
+            fill.place(relx=0, rely=0, relwidth=0, relheight=1)
+
+            label = ctk.CTkLabel(track, text=f"{text} — 0%", text_color="white", fg_color="transparent", anchor="w")
+            label.place(relx=0.01, rely=0.5, anchor="w")
+
+            self.item_rows.append({"var": var, "track": track, "fill": fill, "label": label, "item": item, "text": text})
         if items:
             self.action_btn.configure(state="normal")
 
@@ -253,6 +261,21 @@ class App(ctk.CTk):
                 return r
         return None
 
+    def _update_progress(self, row, frac):
+        pct = int(frac * 100)
+        row["fill"].place_configure(relwidth=frac)
+        row["label"].configure(text=f"{row['text']} — {pct}%")
+
+    def _set_progress_done(self, row):
+        row["fill"].configure(fg_color="#2FA572")
+        row["fill"].place_configure(relwidth=1)
+        row["label"].configure(text=f"{row['text']} — 100%")
+
+    def _reset_progress(self, row):
+        row["fill"].configure(fg_color="#1F6AA5")
+        row["fill"].place_configure(relwidth=0)
+        row["label"].configure(text=f"{row['text']} — 0%")
+
     def _progress_hook(self, d):
         info = d.get("info_dict") or {}
         url = info.get("webpage_url") or info.get("original_url")
@@ -263,14 +286,14 @@ class App(ctk.CTk):
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             done = d.get("downloaded_bytes", 0)
             frac = (done / total) if total else 0
-            self.after(0, lambda: row["bar"].set(frac))
+            self.after(0, lambda: self._update_progress(row, frac))
 
     def _on_item_done(self, url, ok, error):
         row = self._find_row_by_url(url)
         title = row["item"]["title"] if row else url
         if ok:
             if row is not None:
-                self.after(0, lambda: row["bar"].set(1.0))
+                self.after(0, lambda: self._set_progress_done(row))
             self.after(0, lambda: self._log(f"✓ 完成: {title}"))
         else:
             clean = _GuiLogger._ANSI_RE.sub("", error or "").strip() or "未知错误"
@@ -304,7 +327,7 @@ class App(ctk.CTk):
             return
         for r in self.item_rows:
             if r["var"].get():
-                r["bar"].set(0)
+                self._reset_progress(r)
         self.parse_btn.configure(state="disabled")
         self.pause_event.set()
         self._set_action_state("running")

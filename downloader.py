@@ -126,8 +126,11 @@ def parse_url(url, cookies=None, cookies_file=None):
     for entry in entries:
         if entry is None:
             continue
+        title = entry.get("title")
+        if title is None:
+            continue
         items.append({
-            "title": entry.get("title", "未知标题"),
+            "title": title,
             "duration": entry.get("duration"),
             "url": _entry_url(entry),
         })
